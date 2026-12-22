@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>MedNote</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="MedNote: anotações médicas para passagem de casos leito a leito e admissão de pacientes no plantão, no celular ou computador, com tela de login. Dados sincronizados entre aparelhos.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+/* quadro de leitos: coluna única, abas fixas embaixo, número do leito em destaque */
+:root{--bg:#eef3f4;--card:#fff;--fg:#10272d;--mut:#55707a;--line:#cddbde;--acc:#0b6e75;--on:#fff;--ok:#2e7d4f;--warn:#a86400;--bad:#b3261e;--ui:'Atkinson Hyperlegible',system-ui,sans-serif;--num:'Barlow Semi Condensed','Arial Narrow',sans-serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1a1e;--card:#15262b;--fg:#e4eff1;--mut:#93adb5;--line:#274047;--acc:#52c3c9;--on:#062326;--ok:#6fcf94;--warn:#f0b35a;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1a1e;--card:#15262b;--fg:#e4eff1;--mut:#93adb5;--line:#274047;--acc:#52c3c9;--on:#062326;--ok:#6fcf94;--warn:#f0b35a;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--ui)}
+.wrap{max-width:1100px;margin:auto;padding-block:14px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font:700 28px var(--num);margin:0;color:var(--acc)}
+h2{font:700 20px var(--num);margin:18px 0 8px}
+.demo{font-size:13px;color:var(--warn);margin:6px 0}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:9px 12px}
+button{cursor:pointer}
+.pri,.on{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:8px;min-width:0;overflow-wrap:anywhere}
+.bed{font:700 24px var(--num);margin-right:8px}
+.mut{color:var(--mut);font-size:14px}
+.s-Estável{color:var(--ok)}.s-Atenção{color:var(--warn)}.s-Grave{color:var(--bad)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.card p{margin:6px 0;white-space:pre-wrap}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:10px}
+label>input,label>select,label>textarea{display:block;width:100%;color:var(--fg);margin-top:3px}
+dialog{width:min(560px,94vw);max-height:90vh;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:16px}
+.list{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));align-items:start}
+.list .card{margin:0}
+#login{max-width:360px;margin:12vh auto}
+#login button{width:100%}
+@media(min-width:760px){
+.wrap{padding-bottom:32px}
+nav{position:static;border:0;background:none;padding:12px 0 0}
+nav button{flex:0 0 180px}
+#adm{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+#adm label:has(textarea),#adm p,#adm button{grid-column:1/-1}
+}
+</style>
+<div class="wrap">
+<form id="login" class="card" hidden><h1>MedNote</h1>
+<label>Login<input id="user" autocomplete="username" autocapitalize="none" required></label>
+<label>Senha<input id="pass" type="password" autocomplete="current-password" required></label>
+<p id="lerr" class="s-Grave"></p><button class="pri">Entrar</button></form>
+<div id="app" hidden>
+<header><h1>MedNote</h1><div class="row"><button id="plantao" aria-pressed="false"></button><button id="sair">Sair</button></div></header>
+<nav id="nav"></nav>
+<p id="status" class="s-Grave" role="status"></p>
+<main id="main"></main>
+</div>
+</div>
+<dialog id="dlg"><form id="form"></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// PREENCHA com os dados do seu projeto (chave pública "anon"/"publishable", nunca a secreta)
+const SUPABASE_URL='https://qqzdqlggjjxiqvphkkua.supabase.co';
+const SUPABASE_KEY='sb_publishable_ngeUmJ60XAhSuhdzgm1Zug_KQ8Hb0wb';
+
+const $=i=>document.getElementById(i);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let db,P=[],tab='passagem',confirmId='',canal=null,logado=false,plantao=false;
+try{plantao=localStorage.getItem('mednote-plantao')==='1'}catch(e){}
+const PF=[['leito','Leito',1],['nome','Nome do paciente',1],['idade','Idade'],['hd','Hipótese diagnóstica',1],['grav','Gravidade',0,['Estável','Atenção','Grave']],['resumo','Resumo do caso',0,'area'],['pend','Pendências / condutas',0,'area']];
+const fields=(F,d)=>F.map(([k,l,req,t])=>{const v=d[k]??'';
+const c=t==='area'?`<textarea name="${k}" rows="3">${esc(v)}</textarea>`:t?`<select name="${k}">${t.map(o=>`<option${o===v?' selected':''}>${o}</option>`).join('')}</select>`:`<input name="${k}" value="${esc(v)}"${req?' required':''}>`;
+return `<label>${l}${c}</label>`}).join('');
+const btn=(a,id,t,cls='')=>`<button type="button" data-a="${a}" data-id="${id}" class="${cls}">${t}</button>`;
+const internados=()=>P.filter(p=>!p.alta_em).sort((a,b)=>a.leito.localeCompare(b.leito,'pt',{numeric:true}));
+const altas=()=>P.filter(p=>p.alta_em).sort((a,b)=>b.alta_em.localeCompare(a.alta_em));
+const data=d=>new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+const erro=e=>e.code==='23505'?'Esse leito já está ocupado.':'Não foi possível salvar. Verifique a conexão.';
+
+async function carregar(){
+ if(!logado)return;
+ const{data:linhas,error}=await db.from('pacientes').select('*').order('admitido_em',{ascending:false});
+ if(!logado)return;
+ if(error){$('status').textContent='Sem conexão com o banco. A lista pode estar desatualizada.';return}
+ $('status').textContent='';P=linhas;
+ if(tab!=='adm')draw(); // não apaga uma admissão que está sendo digitada
+}
+function card(p,alta){return `<div class="card"><span class="bed">${esc(p.leito)}</span><strong>${esc(p.nome)}</strong>${p.idade?`, ${esc(p.idade)} anos`:''} <strong class="s-${esc(p.grav)}">${esc(p.grav)}</strong><div>${esc(p.hd)}</div>${p.resumo?`<p class="mut">${esc(p.resumo)}</p>`:''}${p.pend?`<p><strong>Pendências:</strong> ${esc(p.pend)}</p>`:''}<div class="mut">Admitido em ${data(p.admitido_em)}${alta?` · alta em ${data(p.alta_em)}`:''}</div><div class="acts">${btn('edit',p.id,'Editar')}${alta?btn('voltar',p.id,'Desfazer alta'):btn('alta',p.id,confirmId===p.id?'Confirmar alta':'Dar alta')}</div></div>`}
+function draw(){
+ if(!plantao&&tab==='adm')tab='passagem';
+ $('plantao').textContent=plantao?'Plantão ligado':'Ligar plantão';
+ $('plantao').className=plantao?'on':'';$('plantao').setAttribute('aria-pressed',plantao);
+ $('nav').innerHTML=[['passagem','Passagem'],...(plantao?[['adm','Admissão']]:[]),['altas','Altas']].map(([k,t])=>btn('tab',k,t,tab===k?'on':'')).join('');
+ if(tab==='adm'){
+  $('main').innerHTML=`<h2>Nova admissão</h2><form id="adm" class="card">${fields(PF,{grav:'Estável'})}<p id="aerr" class="s-Grave"></p><button class="pri">Admitir paciente</button></form>`;
+  $('adm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;
+   const{error}=await db.from('pacientes').insert(Object.fromEntries(new FormData(f)));
+   if(error){$('aerr').textContent=erro(error);b.disabled=false;return}
+   tab='passagem';draw();carregar()};
+  return}
+ const alta=tab==='altas',L=alta?altas():internados();
+ $('main').innerHTML=`<div class="row"><h2>${L.length} ${alta?'alta(s)':'internado(s)'}</h2>${alta?'':btn('copy','','Copiar passagem')}</div><div class="list">${L.map(p=>card(p,alta)).join('')||'<p class="mut">Nenhum paciente aqui.</p>'}</div><textarea id="txt" rows="8" style="width:100%" hidden></textarea>`;
+}
+async function atualizar(id,v){const{error}=await db.from('pacientes').update(v).eq('id',id);
+ if(error)$('status').textContent=erro(error);else carregar()}
+function editar(id){const d=P.find(p=>p.id===id);
+ $('form').innerHTML=`<h2>Editar paciente</h2>${fields(PF,d)}<p id="err" class="s-Grave"></p><div class="row">${btn('close','','Cancelar')}<button class="pri">Salvar</button></div>`;
+ $('form').onsubmit=async e=>{e.preventDefault();
+  // envia só o que mudou, para não desfazer edições feitas no outro aparelho
+  const v=Object.fromEntries([...new FormData(e.target)].filter(([k,x])=>x.replace(/\r\n/g,'\n')!==(d[k]??'')));
+  if(!Object.keys(v).length)return $('dlg').close();
+  const{error}=await db.from('pacientes').update(v).eq('id',id);
+  if(error){$('err').textContent=erro(error);return}
+  $('dlg').close();carregar()};
+ $('dlg').showModal()}
+function sessao(s){
+ const on=!!s;
+ $('app').hidden=!on;$('login').hidden=on;
+ if(on===logado)return; logado=on;
+ if(on){draw();setTimeout(carregar,0);
+  canal=db.channel('pacientes').on('postgres_changes',{event:'*',schema:'public',table:'pacientes'},carregar).subscribe(st=>{if(st==='SUBSCRIBED')carregar()})}
+ else{P=[];tab='passagem';$('main').innerHTML='';$('form').innerHTML='';$('dlg').close();if(canal)db.removeChannel(canal);canal=null}
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+ if(b.id==='plantao'){plantao=!plantao;try{localStorage.setItem('mednote-plantao',plantao?'1':'0')}catch(e){}tab=plantao?'adm':'passagem';draw();return}
+ if(b.id==='sair')return db.auth.signOut({scope:'local'});
+ const{a,id}=b.dataset;if(!a)return;
+ if(a==='close')return $('dlg').close();
+ if(a==='edit')return editar(id);
+ if(a==='alta'){if(confirmId!==id){confirmId=id;draw();return}confirmId='';return atualizar(id,{alta_em:new Date().toISOString()})}
+ if(a==='voltar')return atualizar(id,{alta_em:null});
+ if(a==='copy'){const t=internados().map(p=>`LEITO ${p.leito} - ${p.nome}${p.idade?', '+p.idade+' anos':''} [${p.grav}]\nHD: ${p.hd}${p.resumo?'\nResumo: '+p.resumo:''}${p.pend?'\nPendências: '+p.pend:''}`).join('\n\n');
+  const falha=()=>{const x=$('txt');x.value=t;x.hidden=false;x.select()};
+  navigator.clipboard?navigator.clipboard.writeText(t).then(()=>b.textContent='Copiado',falha):falha();return}
+ if(a==='tab'){tab=id;confirmId='';draw()}
+});
+if(!window.supabase||SUPABASE_URL.startsWith('COLE')){
+ $('login').hidden=false;$('lerr').textContent=window.supabase?'Falta configurar o Supabase no index.html.':'Sem conexão. Atualize a página.';
+ $('login').onsubmit=e=>e.preventDefault();
+}else{
+ db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storage:sessionStorage}});
+ $('login').onsubmit=async e=>{e.preventDefault();const u=$('user').value.trim().toLowerCase();
+  const{error}=await db.auth.signInWithPassword({email:u.includes('@')?u:u+'@mednote.example.com',password:$('pass').value});
+  $('lerr').textContent=error?'Não foi possível entrar. Confira login, senha e conexão.':'';if(!error)e.target.reset()};
+ db.auth.onAuthStateChange((ev,s)=>sessao(s));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)carregar()});
+ addEventListener('online',carregar);
+}
+</script>
+</body>
+</html>
