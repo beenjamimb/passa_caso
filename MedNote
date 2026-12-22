@@ -65,8 +65,8 @@ nav button{flex:0 0 180px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // PREENCHA com os dados do seu projeto (chave pública "anon"/"publishable", nunca a secreta)
-const SUPABASE_URL='COLE_AQUI_A_URL';
-const SUPABASE_KEY='COLE_AQUI_A_CHAVE_PUBLICA';
+const SUPABASE_URL='https://qqzdqlggjjxiqvphkkua.supabase.co';
+const SUPABASE_KEY='sb_publishable_ngeUmJ60XAhSuhdzgm1Zug_KQ8Hb0wb';
 
 const $=i=>document.getElementById(i);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
